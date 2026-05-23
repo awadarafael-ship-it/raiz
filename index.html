@@ -1,0 +1,1760 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Árvore</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #1a1612;
+    --bg-deep: #15110d;
+    --ink: #e8dfd0;
+    --ink-soft: #b8ad9b;
+    --ink-faint: #7a7062;
+    --accent: #c87a5e;
+    --line: #3d3528;
+    --line-strong: #524736;
+    --card: #221d17;
+    --card-shadow: rgba(0, 0, 0, 0.5);
+    --display: 'Cormorant Garamond', 'Times New Roman', serif;
+    --mono: 'JetBrains Mono', monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body { height: 100%; overflow: hidden; }
+
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--display);
+    background-image:
+      radial-gradient(circle at 20% 10%, rgba(200, 122, 94, 0.08) 0%, transparent 55%),
+      radial-gradient(circle at 80% 90%, rgba(200, 122, 94, 0.05) 0%, transparent 55%);
+  }
+
+  /* ---------- Header ---------- */
+  header {
+    position: fixed; top: 0; left: 0; right: 0;
+    padding: 18px 28px;
+    display: flex; justify-content: space-between; align-items: center;
+    z-index: 50;
+    background: linear-gradient(to bottom, var(--bg) 60%, transparent);
+    pointer-events: none;
+  }
+  header > * { pointer-events: auto; }
+  .header-left {
+    display: flex; align-items: baseline; gap: 24px;
+  }
+  h1 {
+    font-weight: 500;
+    font-size: 26px;
+    letter-spacing: 0.02em;
+    font-style: italic;
+    color: var(--ink);
+  }
+  h1::before {
+    content: "";
+    display: inline-block;
+    width: 22px; height: 1px;
+    background: var(--ink);
+    vertical-align: middle;
+    margin-right: 12px;
+    margin-bottom: 4px;
+  }
+  .tree-switcher {
+    display: flex; gap: 2px;
+    border: 1px solid var(--line);
+    padding: 3px;
+  }
+  .tree-switcher button {
+    background: none;
+    border: none;
+    padding: 6px 16px;
+    cursor: pointer;
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+    transition: all 0.2s;
+  }
+  .tree-switcher button:hover { color: var(--ink-soft); }
+  .tree-switcher button.active {
+    background: var(--ink);
+    color: var(--bg);
+  }
+  .tree-switcher .switcher-sep {
+    width: 1px;
+    background: var(--line);
+    margin: 2px 4px;
+  }
+  .tree-switcher .mode-btn {
+    color: var(--accent);
+    border: 1px solid transparent;
+  }
+  .tree-switcher .mode-btn:hover {
+    color: var(--accent);
+    border-color: var(--accent);
+  }
+  .tree-switcher .mode-btn.active {
+    background: var(--accent);
+    color: var(--bg-deep);
+  }
+  .actions {
+    display: flex; gap: 8px;
+    font-family: var(--mono);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+  }
+  .actions button {
+    background: none; border: 1px solid var(--line);
+    padding: 8px 14px;
+    cursor: pointer;
+    color: var(--ink-soft);
+    font-family: inherit;
+    font-size: inherit;
+    letter-spacing: inherit;
+    text-transform: inherit;
+    transition: all 0.2s;
+  }
+  .actions button:hover {
+    border-color: var(--ink-soft);
+    color: var(--ink);
+    background: var(--card);
+  }
+
+  /* ---------- Canvas ---------- */
+  #canvas-wrap {
+    position: absolute; inset: 0;
+    overflow: hidden;
+    cursor: grab;
+  }
+  #canvas-wrap.dragging { cursor: grabbing; }
+
+  #canvas {
+    position: absolute;
+    transform-origin: 0 0;
+    width: 1px; height: 1px; /* anchor only */
+  }
+
+  #edges {
+    position: absolute; left: -10000px; top: -10000px;
+    width: 20000px; height: 20000px;
+    pointer-events: none;
+  }
+
+  /* ---------- Card ---------- */
+  .person {
+    position: absolute;
+    width: 150px;
+    transform: translate(-50%, -50%);
+  }
+  .person-circle {
+    width: 150px;
+    height: 150px;
+    border-radius: 50%;
+    background: var(--card);
+    border: 1px solid var(--line);
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden;
+    cursor: pointer;
+    position: relative;
+    box-shadow: 0 1px 0 rgba(0,0,0,0.3), 0 8px 24px -8px var(--card-shadow);
+    transition: border-color 0.2s, box-shadow 0.2s, transform 0.2s;
+  }
+  .person-circle:hover {
+    border-color: var(--ink-soft);
+    box-shadow: 0 1px 0 rgba(0,0,0,0.3), 0 14px 32px -8px rgba(0,0,0,0.6);
+  }
+  .person.root .person-circle {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent), 0 8px 24px -8px var(--card-shadow);
+  }
+  .person.root .person-circle:hover {
+    box-shadow: 0 0 0 1px var(--accent), 0 14px 32px -8px rgba(0,0,0,0.6);
+  }
+  .photo-initial {
+    font-family: var(--display);
+    font-style: italic;
+    font-size: 56px;
+    color: var(--ink-faint);
+  }
+  .person-circle img {
+    width: 100%; height: 100%; object-fit: cover;
+    filter: sepia(0.15) contrast(1.05) brightness(0.92);
+  }
+  .person-circle::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: rgba(15, 11, 8, 0.7);
+    opacity: 0;
+    display: flex; align-items: center; justify-content: center;
+    transition: opacity 0.2s;
+  }
+  .person-circle:hover::after {
+    opacity: 1;
+  }
+  .person-circle .hover-label {
+    position: absolute;
+    inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-family: var(--display);
+    font-style: italic;
+    font-size: 16px;
+    color: var(--ink);
+    letter-spacing: 0.05em;
+    opacity: 0;
+    transition: opacity 0.2s;
+    z-index: 2;
+    pointer-events: none;
+  }
+  .person-circle:hover .hover-label { opacity: 1; }
+
+  .person-label {
+    margin-top: 14px;
+    text-align: center;
+  }
+  .name {
+    font-size: 17px;
+    line-height: 1.25;
+    font-weight: 500;
+    color: var(--ink);
+    word-wrap: break-word;
+    padding: 0 4px;
+  }
+  .dates {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--ink-faint);
+    letter-spacing: 0.05em;
+    margin-top: 3px;
+  }
+  .add-btn {
+    position: absolute;
+    top: 4px; right: 4px;
+    width: 28px; height: 28px;
+    border-radius: 50%;
+    background: var(--card);
+    border: 1px solid var(--line-strong);
+    cursor: pointer;
+    font-size: 18px;
+    line-height: 1;
+    color: var(--ink-soft);
+    font-family: var(--display);
+    display: flex; align-items: center; justify-content: center;
+    padding-bottom: 2px;
+    transition: all 0.2s;
+    z-index: 3;
+  }
+  .add-btn:hover {
+    background: var(--ink);
+    color: var(--bg);
+    border-color: var(--ink);
+    transform: scale(1.1);
+  }
+
+  /* ---------- Edges ---------- */
+  svg line, svg path { stroke: var(--line-strong); stroke-width: 1.2; fill: none; }
+
+  /* ---------- Modal ---------- */
+  .modal-backdrop {
+    position: fixed; inset: 0;
+    background: rgba(0, 0, 0, 0.65);
+    backdrop-filter: blur(3px);
+    z-index: 100;
+    display: none;
+    align-items: center; justify-content: center;
+    padding: 20px;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal {
+    background: var(--card);
+    border: 1px solid var(--line-strong);
+    max-width: 480px;
+    width: 100%;
+    max-height: 90vh;
+    overflow-y: auto;
+    padding: 32px 36px;
+    position: relative;
+    box-shadow: 0 24px 60px -10px rgba(0,0,0,0.7);
+  }
+  .modal-close {
+    position: absolute; top: 14px; right: 18px;
+    background: none; border: none;
+    font-family: var(--display);
+    font-size: 24px;
+    cursor: pointer;
+    color: var(--ink-soft);
+    line-height: 1;
+  }
+  .modal-close:hover { color: var(--ink); }
+  .modal h2 {
+    font-weight: 500;
+    font-size: 28px;
+    font-style: italic;
+    margin-bottom: 4px;
+    color: var(--ink);
+  }
+  .modal .subtitle {
+    font-family: var(--mono);
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.15em;
+    color: var(--ink-faint);
+    margin-bottom: 24px;
+  }
+  .field {
+    margin-bottom: 18px;
+  }
+  .field label {
+    display: block;
+    font-family: var(--mono);
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: var(--ink-faint);
+    margin-bottom: 6px;
+  }
+  .field input, .field textarea, .field select {
+    width: 100%;
+    background: var(--bg-deep);
+    border: 1px solid var(--line);
+    padding: 10px 12px;
+    font-family: var(--display);
+    font-size: 16px;
+    color: var(--ink);
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  .field input:focus, .field textarea:focus, .field select:focus {
+    border-color: var(--ink-soft);
+  }
+  .field input[type="file"] {
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 8px;
+    color: var(--ink-soft);
+  }
+  .field textarea { resize: vertical; min-height: 72px; }
+  .photo-preview {
+    width: 80px; height: 80px;
+    border-radius: 50%;
+    background: var(--bg-deep);
+    border: 1px solid var(--line);
+    display: flex; align-items: center; justify-content: center;
+    font-style: italic;
+    color: var(--ink-faint);
+    overflow: hidden;
+    margin-bottom: 8px;
+  }
+  .photo-preview img { width: 100%; height: 100%; object-fit: cover; }
+  .modal-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 28px;
+    align-items: center;
+  }
+  .modal-actions .spacer { flex: 1; }
+  .btn {
+    font-family: var(--mono);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    padding: 10px 18px;
+    border: 1px solid var(--line);
+    background: none;
+    cursor: pointer;
+    color: var(--ink-soft);
+    transition: all 0.2s;
+  }
+  .btn:hover { border-color: var(--ink-soft); color: var(--ink); }
+  .btn.primary {
+    background: var(--ink);
+    color: var(--bg);
+    border-color: var(--ink);
+  }
+  .btn.primary:hover { background: var(--accent); border-color: var(--accent); color: var(--bg-deep); }
+  .btn.danger { color: var(--accent); border-color: transparent; }
+  .btn.danger:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* ---------- Relation chooser ---------- */
+  .rel-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .rel-grid button {
+    padding: 12px;
+    background: var(--bg-deep);
+    border: 1px solid var(--line);
+    cursor: pointer;
+    font-family: var(--display);
+    font-size: 16px;
+    color: var(--ink);
+    text-align: left;
+    transition: all 0.15s;
+  }
+  .rel-grid button:hover {
+    border-color: var(--ink-soft);
+    background: var(--card);
+  }
+  .rel-grid button .hint {
+    display: block;
+    font-family: var(--mono);
+    font-size: 9px;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--ink-faint);
+    margin-top: 2px;
+  }
+
+  /* ---------- Link section ---------- */
+  .link-section { padding-top: 18px; border-top: 1px solid var(--line); }
+  .link-info {
+    font-family: var(--display);
+    font-size: 14px;
+    color: var(--ink-soft);
+    font-style: italic;
+    margin-bottom: 10px;
+    line-height: 1.5;
+  }
+  .link-info .linked-tag {
+    display: inline-block;
+    margin: 2px 4px 2px 0;
+    padding: 2px 8px;
+    background: var(--bg-deep);
+    border: 1px solid var(--accent);
+    color: var(--accent);
+    font-family: var(--mono);
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    font-style: normal;
+  }
+  .link-info .unlink {
+    background: none;
+    border: none;
+    color: var(--ink-faint);
+    cursor: pointer;
+    font-family: var(--mono);
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    padding: 4px 0;
+    margin-top: 4px;
+  }
+  .link-info .unlink:hover { color: var(--accent); }
+
+  .link-results {
+    max-height: 320px;
+    overflow-y: auto;
+    margin-top: 8px;
+  }
+  .link-result {
+    display: flex; align-items: center; gap: 12px;
+    padding: 10px 12px;
+    background: var(--bg-deep);
+    border: 1px solid var(--line);
+    margin-bottom: 6px;
+    cursor: pointer;
+    transition: border-color 0.15s;
+  }
+  .link-result:hover { border-color: var(--ink-soft); }
+  .link-result .avatar {
+    width: 36px; height: 36px;
+    border-radius: 50%;
+    background: var(--card);
+    border: 1px solid var(--line);
+    overflow: hidden;
+    flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-family: var(--display);
+    font-style: italic;
+    color: var(--ink-faint);
+    font-size: 18px;
+  }
+  .link-result .avatar img { width: 100%; height: 100%; object-fit: cover; }
+  .link-result .info { flex: 1; min-width: 0; }
+  .link-result .info .lr-name {
+    font-family: var(--display);
+    font-size: 16px;
+    color: var(--ink);
+  }
+  .link-result .info .lr-tree {
+    font-family: var(--mono);
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: var(--ink-faint);
+    margin-top: 2px;
+  }
+  .link-empty {
+    text-align: center;
+    color: var(--ink-faint);
+    font-style: italic;
+    padding: 20px;
+    font-size: 14px;
+  }
+
+  /* ---------- Linked indicator on cards ---------- */
+  .linked-dot {
+    position: absolute;
+    bottom: 6px; right: 6px;
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    background: var(--accent);
+    border: 2px solid var(--card);
+    z-index: 3;
+  }
+  .person.root .linked-dot { border-color: var(--card); }
+
+  /* ---------- Expand mode ---------- */
+  .tree-zone-label {
+    position: absolute;
+    font-family: var(--display);
+    font-style: italic;
+    font-size: 48px;
+    color: var(--line-strong);
+    pointer-events: none;
+    letter-spacing: 0.04em;
+    user-select: none;
+  }
+  .tree-zone-label::before {
+    content: "";
+    display: block;
+    width: 60px; height: 1px;
+    background: var(--line-strong);
+    margin-bottom: 8px;
+  }
+  svg .link-edge {
+    stroke: var(--accent);
+    stroke-dasharray: 2 4;
+    stroke-width: 1;
+    opacity: 0.7;
+  }
+
+  /* ---------- Hint ---------- */
+  .empty-hint {
+    position: fixed;
+    bottom: 28px; left: 50%;
+    transform: translateX(-50%);
+    font-style: italic;
+    color: var(--ink-faint);
+    font-size: 15px;
+    text-align: center;
+    pointer-events: none;
+  }
+  .zoom-info {
+    position: fixed;
+    bottom: 18px; right: 22px;
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--ink-faint);
+    letter-spacing: 0.1em;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-left">
+    <h1>Árvore</h1>
+    <div class="tree-switcher" id="tree-switcher">
+      <button data-tree="rafael" class="active">Rafael</button>
+      <button data-tree="matheus">Matheus</button>
+      <button data-tree="faical">Faiçal</button>
+      <button data-tree="carl">Carl</button>
+      <span class="switcher-sep"></span>
+      <button data-mode="expand" class="mode-btn">Expandir</button>
+    </div>
+  </div>
+  <div class="actions">
+    <button id="btn-export">Exportar</button>
+    <button id="btn-import">Importar</button>
+    <input type="file" id="file-import" accept="application/json" style="display:none">
+    <button id="btn-reset">Limpar</button>
+  </div>
+</header>
+
+<div id="canvas-wrap">
+  <svg id="edges" xmlns="http://www.w3.org/2000/svg"></svg>
+  <div id="canvas"></div>
+</div>
+
+<div class="empty-hint" id="empty-hint">arraste para mover · scroll para aproximar</div>
+<div class="zoom-info" id="zoom-info">100%</div>
+
+<!-- ============ Person Modal ============ -->
+<div class="modal-backdrop" id="modal-person">
+  <div class="modal">
+    <button class="modal-close" data-close>×</button>
+    <h2 id="pm-title">—</h2>
+    <div class="subtitle" id="pm-sub">—</div>
+
+    <div class="field">
+      <label>Nome</label>
+      <input type="text" id="pm-name" />
+    </div>
+    <div class="field">
+      <label>Nascimento</label>
+      <input type="text" id="pm-birth" placeholder="ex: 1948 ou 12/03/1948" />
+    </div>
+    <div class="field">
+      <label>Falecimento (opcional)</label>
+      <input type="text" id="pm-death" placeholder="" />
+    </div>
+    <div class="field">
+      <label>Foto</label>
+      <div class="photo-preview" id="pm-photo-prev">—</div>
+      <input type="file" id="pm-photo" accept="image/*" />
+    </div>
+    <div class="field">
+      <label>Notas</label>
+      <textarea id="pm-notes" placeholder="lugares, ofícios, histórias..."></textarea>
+    </div>
+
+    <div class="field link-section" id="pm-link-section">
+      <label>Vínculos entre árvores</label>
+      <div id="pm-link-info" class="link-info">—</div>
+      <button class="btn" id="pm-link-btn" type="button">Vincular a outra pessoa</button>
+    </div>
+
+    <div class="modal-actions">
+      <button class="btn danger" id="pm-delete">Remover</button>
+      <div class="spacer"></div>
+      <button class="btn" data-close>Cancelar</button>
+      <button class="btn primary" id="pm-save">Salvar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ Relation Modal ============ -->
+<div class="modal-backdrop" id="modal-rel">
+  <div class="modal">
+    <button class="modal-close" data-close>×</button>
+    <h2 id="rm-title">Adicionar familiar</h2>
+    <div class="subtitle" id="rm-sub">—</div>
+    <div class="rel-grid" id="rel-grid">
+      <!-- filled by JS -->
+    </div>
+  </div>
+</div>
+
+<!-- ============ Add Person Modal ============ -->
+<div class="modal-backdrop" id="modal-add">
+  <div class="modal">
+    <button class="modal-close" data-close>×</button>
+    <h2 id="am-title">Nova pessoa</h2>
+    <div class="subtitle" id="am-sub">—</div>
+
+    <div class="field">
+      <label>Nome *</label>
+      <input type="text" id="am-name" />
+    </div>
+    <div class="field">
+      <label>Nascimento (opcional)</label>
+      <input type="text" id="am-birth" placeholder="ex: 1948" />
+    </div>
+    <div class="field">
+      <label>Foto (opcional)</label>
+      <div class="photo-preview" id="am-photo-prev">—</div>
+      <input type="file" id="am-photo" accept="image/*" />
+    </div>
+
+    <div class="modal-actions">
+      <div class="spacer"></div>
+      <button class="btn" data-close>Cancelar</button>
+      <button class="btn primary" id="am-save">Adicionar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ Link Modal ============ -->
+<div class="modal-backdrop" id="modal-link">
+  <div class="modal">
+    <button class="modal-close" data-close>×</button>
+    <h2>Vincular pessoa</h2>
+    <div class="subtitle" id="lm-sub">—</div>
+
+    <div class="field">
+      <label>Buscar em todas as árvores</label>
+      <input type="text" id="lm-search" placeholder="nome..." />
+    </div>
+
+    <div id="lm-results" class="link-results"></div>
+  </div>
+</div>
+
+<script>
+/* =========================================================
+   FAMILY TREE — single-file app
+   Storage layer is abstracted so swapping to a backend later
+   only means rewriting Store.* methods.
+   ========================================================= */
+
+const STORAGE_KEY = 'familytree.v3';
+const DEFAULT_TREES = ['rafael', 'matheus', 'faical', 'carl'];
+const DEFAULT_ACTIVE = 'rafael';
+
+// ---------- Data layer ----------
+const Store = {
+  // shape: { activeTree, trees: { [name]: { people, rootId } } }
+  data: null,
+  // shortcut to current tree state (people + rootId)
+  state: null,
+
+  load() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) this.data = JSON.parse(raw);
+    } catch (e) { console.warn('load failed', e); }
+
+    if (!this.data || !this.data.trees) {
+      this.data = { activeTree: DEFAULT_ACTIVE, trees: {} };
+    }
+    // ensure default trees exist
+    for (const name of DEFAULT_TREES) {
+      if (!this.data.trees[name]) {
+        this.data.trees[name] = this.makeFreshTree(this.capitalize(name));
+      }
+    }
+    if (!this.data.activeTree || !this.data.trees[this.data.activeTree]) {
+      this.data.activeTree = DEFAULT_ACTIVE;
+    }
+    this.state = this.data.trees[this.data.activeTree];
+    this.save();
+  },
+
+  save() {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(this.data));
+  },
+
+  capitalize(s) {
+    const special = { faical: 'Faiçal' };
+    if (special[s]) return special[s];
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  },
+
+  makeFreshTree(rootName) {
+    const id = uid();
+    return {
+      people: {
+        [id]: { id, name: rootName, birth: '', death: '', photo: '', notes: '', rels: [] }
+      },
+      rootId: id
+    };
+  },
+
+  switchTree(name) {
+    if (!this.data.trees[name]) {
+      this.data.trees[name] = this.makeFreshTree(this.capitalize(name));
+    }
+    this.data.activeTree = name;
+    this.state = this.data.trees[name];
+    this.save();
+  },
+
+  activeTree() { return this.data.activeTree; },
+
+  reset() {
+    this.data.trees[this.data.activeTree] =
+      this.makeFreshTree(this.capitalize(this.data.activeTree));
+    this.state = this.data.trees[this.data.activeTree];
+    this.save();
+  },
+
+  exportJSON() {
+    // export full data (all trees) so backups are complete
+    return JSON.stringify(this.data, null, 2);
+  },
+
+  importJSON(text) {
+    const parsed = JSON.parse(text);
+    // accept either new format (trees) or old format (people+rootId)
+    if (parsed.trees) {
+      this.data = parsed;
+    } else if (parsed.people && parsed.rootId) {
+      this.data.trees[this.data.activeTree] = { people: parsed.people, rootId: parsed.rootId };
+    } else {
+      throw new Error('arquivo inválido');
+    }
+    if (!this.data.activeTree || !this.data.trees[this.data.activeTree]) {
+      this.data.activeTree = Object.keys(this.data.trees)[0];
+    }
+    this.state = this.data.trees[this.data.activeTree];
+    this.save();
+  },
+
+  // ----- people -----
+  get(id) { return this.state.people[id]; },
+  all() { return Object.values(this.state.people); },
+
+  add(person) {
+    if (!person.id) person.id = uid();
+    if (!person.rels) person.rels = [];
+    this.state.people[person.id] = person;
+    this.save();
+    return person;
+  },
+
+  update(id, patch) {
+    Object.assign(this.state.people[id], patch);
+    // sync linked entities (basic fields only)
+    const linkId = this.state.people[id].linkId;
+    if (linkId) this.syncLinked(linkId, id, patch);
+    this.save();
+  },
+
+  // Fields that propagate between linked people (NOT rels)
+  SYNCED_FIELDS: ['name', 'birth', 'death', 'photo', 'notes'],
+
+  syncLinked(linkId, sourceId, patch) {
+    const synced = {};
+    for (const f of this.SYNCED_FIELDS) {
+      if (Object.prototype.hasOwnProperty.call(patch, f)) synced[f] = patch[f];
+    }
+    if (Object.keys(synced).length === 0) return;
+    for (const tree of Object.values(this.data.trees)) {
+      for (const person of Object.values(tree.people)) {
+        if (person.linkId === linkId && person.id !== sourceId) {
+          Object.assign(person, synced);
+        }
+      }
+    }
+  },
+
+  // Find all people across all trees that match a query (excluding self/already-linked)
+  findCandidates(query, excludeId, excludeLinkId) {
+    const q = query.trim().toLowerCase();
+    const out = [];
+    for (const [treeName, tree] of Object.entries(this.data.trees)) {
+      for (const p of Object.values(tree.people)) {
+        if (p.id === excludeId) continue;
+        if (excludeLinkId && p.linkId === excludeLinkId) continue;
+        if (!q || (p.name || '').toLowerCase().includes(q)) {
+          out.push({ tree: treeName, person: p });
+        }
+      }
+    }
+    return out;
+  },
+
+  // Link two people: give them a shared linkId, then sync basic fields from `keep` to `merge`
+  linkPeople(keepId, mergeId) {
+    const keep = this.findPersonAnywhere(keepId);
+    const merge = this.findPersonAnywhere(mergeId);
+    if (!keep || !merge) return false;
+
+    const linkId = keep.person.linkId || merge.person.linkId || ('l_' + Math.random().toString(36).slice(2, 9));
+
+    // assign linkId to all currently linked + these two
+    const all = [];
+    for (const tree of Object.values(this.data.trees)) {
+      for (const p of Object.values(tree.people)) {
+        if (p.linkId && (p.linkId === keep.person.linkId || p.linkId === merge.person.linkId)) {
+          all.push(p);
+        }
+      }
+    }
+    if (!all.includes(keep.person)) all.push(keep.person);
+    if (!all.includes(merge.person)) all.push(merge.person);
+
+    // copy keep's basic fields to all
+    const synced = {};
+    for (const f of this.SYNCED_FIELDS) synced[f] = keep.person[f];
+
+    for (const p of all) {
+      p.linkId = linkId;
+      Object.assign(p, synced);
+    }
+    this.save();
+    return true;
+  },
+
+  unlinkPerson(id) {
+    const found = this.findPersonAnywhere(id);
+    if (!found) return;
+    delete found.person.linkId;
+    this.save();
+  },
+
+  // Find a person across all trees by id
+  findPersonAnywhere(id) {
+    for (const [treeName, tree] of Object.entries(this.data.trees)) {
+      if (tree.people[id]) return { tree: treeName, person: tree.people[id] };
+    }
+    return null;
+  },
+
+  // Get all linked instances of a person
+  getLinkedInstances(linkId) {
+    const out = [];
+    for (const [treeName, tree] of Object.entries(this.data.trees)) {
+      for (const p of Object.values(tree.people)) {
+        if (p.linkId === linkId) out.push({ tree: treeName, person: p });
+      }
+    }
+    return out;
+  },
+
+  remove(id) {
+    if (id === this.state.rootId) return false;
+    delete this.state.people[id];
+    for (const p of Object.values(this.state.people)) {
+      p.rels = p.rels.filter(r => r.to !== id);
+    }
+    this.save();
+    return true;
+  },
+
+  // ----- relationships -----
+  link(aId, bId, kind) {
+    const inv = inverseOf(kind);
+    const a = this.get(aId), b = this.get(bId);
+    if (!a.rels.find(r => r.to === bId)) a.rels.push({ to: bId, kind });
+    if (!b.rels.find(r => r.to === aId)) b.rels.push({ to: aId, kind: inv });
+    this.save();
+  }
+};
+
+function inverseOf(k) {
+  switch (k) {
+    case 'parent': return 'child';
+    case 'child': return 'parent';
+    case 'sibling': return 'sibling';
+    case 'spouse': return 'spouse';
+    case 'uncle': return 'nephew';
+    case 'nephew': return 'uncle';
+    case 'cousin': return 'cousin';
+    default: return 'other';
+  }
+}
+
+function uid() {
+  return 'p_' + Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-3);
+}
+
+// ---------- Layout ----------
+/* Simple generational layout:
+   - parents go above (y -= GEN_H)
+   - siblings/spouses same row
+   - children below
+   - uncles same row as parents (sideways)
+   - cousins same row as self (sideways)
+*/
+const GEN_H = 280;
+const SIB_W = 230;
+
+function computeLayout() {
+  const positions = {};
+  const root = Store.state.rootId;
+  // BFS-ish, but generation is determined by relation walk from root
+  const gen = {}; // id -> generation number (root = 0, parents -1, etc.)
+  const visited = new Set();
+  const queue = [{ id: root, g: 0 }];
+  while (queue.length) {
+    const { id, g } = queue.shift();
+    if (visited.has(id)) continue;
+    visited.add(id);
+    gen[id] = g;
+    const p = Store.get(id);
+    if (!p) continue;
+    for (const r of p.rels) {
+      if (visited.has(r.to)) continue;
+      let dg = 0;
+      switch (r.kind) {
+        case 'parent': dg = -1; break;
+        case 'child':  dg =  1; break;
+        case 'sibling':case 'spouse':case 'cousin': dg = 0; break;
+        case 'uncle':  dg = -1; break;
+        case 'nephew': dg =  1; break;
+        default: dg = 0;
+      }
+      queue.push({ id: r.to, g: g + dg });
+    }
+  }
+
+  // group by generation, then place horizontally
+  const groups = {};
+  for (const [id, g] of Object.entries(gen)) {
+    (groups[g] = groups[g] || []).push(id);
+  }
+
+  // stable sort by name within generation
+  for (const g of Object.keys(groups)) {
+    groups[g].sort((a, b) => Store.get(a).name.localeCompare(Store.get(b).name));
+  }
+
+  // place
+  for (const g of Object.keys(groups)) {
+    const ids = groups[g];
+    const total = (ids.length - 1) * SIB_W;
+    ids.forEach((id, i) => {
+      positions[id] = {
+        x: -total / 2 + i * SIB_W,
+        y: parseInt(g) * GEN_H
+      };
+    });
+  }
+  return positions;
+}
+
+// ---------- Rendering ----------
+const canvas = document.getElementById('canvas');
+const edgesSvg = document.getElementById('edges');
+const wrap = document.getElementById('canvas-wrap');
+
+let view = { x: 0, y: 0, scale: 1 };
+let mode = 'tree'; // 'tree' or 'expand'
+
+function applyView() {
+  canvas.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.scale})`;
+  edgesSvg.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.scale})`;
+  document.getElementById('zoom-info').textContent = Math.round(view.scale * 100) + '%';
+}
+
+function centerOnRoot() {
+  view.x = window.innerWidth / 2;
+  view.y = window.innerHeight / 2;
+  view.scale = mode === 'expand' ? 0.55 : 1;
+  applyView();
+}
+
+function render() {
+  if (mode === 'expand') return renderExpand();
+  return renderTree();
+}
+
+function renderTree() {
+  canvas.innerHTML = '';
+  edgesSvg.innerHTML = '';
+  const positions = computeLayout();
+
+  // edges first
+  const drawn = new Set();
+  for (const p of Store.all()) {
+    const pos = positions[p.id];
+    if (!pos) continue;
+    for (const r of p.rels) {
+      const key = [p.id, r.to].sort().join('-');
+      if (drawn.has(key)) continue;
+      drawn.add(key);
+      const o = positions[r.to];
+      if (!o) continue;
+      drawEdge(pos, o, r.kind);
+    }
+  }
+
+  // cards
+  for (const p of Store.all()) {
+    const pos = positions[p.id];
+    if (!pos) continue;
+    canvas.appendChild(makeCard(p, pos));
+  }
+
+  document.getElementById('empty-hint').style.display =
+    Store.all().length <= 1 ? 'block' : 'none';
+}
+
+function renderExpand() {
+  canvas.innerHTML = '';
+  edgesSvg.innerHTML = '';
+  document.getElementById('empty-hint').style.display = 'none';
+
+  // Lay each tree out in its own column zone
+  const treeNames = Object.keys(Store.data.trees);
+  const ZONE_W = 1100;
+  const allPositions = {}; // id -> {x, y}
+  const allPeople = {}; // id -> { person, tree }
+
+  treeNames.forEach((treeName, idx) => {
+    const tree = Store.data.trees[treeName];
+    const offsetX = (idx - (treeNames.length - 1) / 2) * ZONE_W;
+
+    // compute layout for this tree using its own root
+    const positions = computeLayoutFor(tree);
+    for (const [id, pos] of Object.entries(positions)) {
+      allPositions[id] = { x: pos.x + offsetX, y: pos.y };
+      allPeople[id] = { person: tree.people[id], tree: treeName };
+    }
+
+    // zone label
+    const label = document.createElement('div');
+    label.className = 'tree-zone-label';
+    // estimate top of zone: find min Y in this tree
+    let minY = Infinity;
+    for (const id of Object.keys(positions)) {
+      minY = Math.min(minY, positions[id].y);
+    }
+    label.style.left = (offsetX - 80) + 'px';
+    label.style.top = (minY - 110) + 'px';
+    label.textContent = Store.capitalize(treeName);
+    canvas.appendChild(label);
+  });
+
+  // draw intra-tree edges
+  const drawn = new Set();
+  for (const [id, ctx] of Object.entries(allPeople)) {
+    const pos = allPositions[id];
+    for (const r of ctx.person.rels) {
+      const o = allPositions[r.to];
+      if (!o) continue;
+      const key = [id, r.to].sort().join('-');
+      if (drawn.has(key)) continue;
+      drawn.add(key);
+      drawEdge(pos, o, r.kind);
+    }
+  }
+
+  // draw link edges (between linked people across trees)
+  const linkGroups = {};
+  for (const [id, ctx] of Object.entries(allPeople)) {
+    if (ctx.person.linkId) {
+      (linkGroups[ctx.person.linkId] = linkGroups[ctx.person.linkId] || []).push(id);
+    }
+  }
+  for (const ids of Object.values(linkGroups)) {
+    // connect all pairs
+    for (let i = 0; i < ids.length; i++) {
+      for (let j = i + 1; j < ids.length; j++) {
+        drawLinkEdge(allPositions[ids[i]], allPositions[ids[j]]);
+      }
+    }
+  }
+
+  // cards — temporarily set Store.state to draw correct root highlight per tree
+  for (const [id, ctx] of Object.entries(allPeople)) {
+    const isRoot = Store.data.trees[ctx.tree].rootId === id;
+    canvas.appendChild(makeCardExpand(ctx.person, allPositions[id], isRoot));
+  }
+}
+
+// Same as computeLayout but for an explicit tree object
+function computeLayoutFor(tree) {
+  const positions = {};
+  const root = tree.rootId;
+  const gen = {};
+  const visited = new Set();
+  const queue = [{ id: root, g: 0 }];
+  while (queue.length) {
+    const { id, g } = queue.shift();
+    if (visited.has(id)) continue;
+    visited.add(id);
+    gen[id] = g;
+    const p = tree.people[id];
+    if (!p) continue;
+    for (const r of p.rels) {
+      if (visited.has(r.to)) continue;
+      let dg = 0;
+      switch (r.kind) {
+        case 'parent': dg = -1; break;
+        case 'child':  dg =  1; break;
+        case 'sibling':case 'spouse':case 'cousin': dg = 0; break;
+        case 'uncle':  dg = -1; break;
+        case 'nephew': dg =  1; break;
+        default: dg = 0;
+      }
+      queue.push({ id: r.to, g: g + dg });
+    }
+  }
+  const groups = {};
+  for (const [id, g] of Object.entries(gen)) {
+    (groups[g] = groups[g] || []).push(id);
+  }
+  for (const g of Object.keys(groups)) {
+    groups[g].sort((a, b) => (tree.people[a].name || '').localeCompare(tree.people[b].name || ''));
+  }
+  for (const g of Object.keys(groups)) {
+    const ids = groups[g];
+    const total = (ids.length - 1) * SIB_W;
+    ids.forEach((id, i) => {
+      positions[id] = {
+        x: -total / 2 + i * SIB_W,
+        y: parseInt(g) * GEN_H
+      };
+    });
+  }
+  return positions;
+}
+
+function drawLinkEdge(a, b) {
+  const OX = 10000, OY = 10000;
+  const ax = a.x + OX, ay = a.y + OY;
+  const bx = b.x + OX, by = b.y + OY;
+  // curved arc
+  const mx = (ax + bx) / 2;
+  const my = (ay + by) / 2 - Math.abs(bx - ax) * 0.1;
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', `M ${ax} ${ay} Q ${mx} ${my} ${bx} ${by}`);
+  path.setAttribute('class', 'link-edge');
+  edgesSvg.appendChild(path);
+}
+
+function makeCardExpand(p, pos, isRoot) {
+  // In expand mode, clicking opens person but we need to switch tree first
+  // because edits go to active tree's people object
+  const el = makeCard(p, pos);
+  if (isRoot) el.classList.add('root');
+  else el.classList.remove('root');
+
+  // override click handlers to switch tree first
+  const found = Store.findPersonAnywhere(p.id);
+  if (found && found.tree !== Store.activeTree()) {
+    const circle = el.querySelector('.person-circle');
+    const addBtn = el.querySelector('.add-btn');
+    // remove existing listeners by cloning
+    const newCircle = circle.cloneNode(true);
+    circle.parentNode.replaceChild(newCircle, circle);
+    newCircle.addEventListener('click', (e) => {
+      e.stopPropagation();
+      Store.switchTree(found.tree);
+      syncSwitcher();
+      mode = 'tree';
+      updateModeButton();
+      centerOnRoot();
+      render();
+      openPersonModal(p.id);
+    });
+    const newAdd = newCircle.querySelector('.add-btn');
+    if (newAdd) {
+      newAdd.addEventListener('click', (e) => {
+        e.stopPropagation();
+        Store.switchTree(found.tree);
+        syncSwitcher();
+        mode = 'tree';
+        updateModeButton();
+        centerOnRoot();
+        render();
+        openRelationModal(p.id);
+      });
+    }
+  }
+  return el;
+}
+
+function drawEdge(a, b, kind) {
+  // sit edges in SVG; offset so SVG (-10000,-10000) maps to (0,0)
+  const OX = 10000, OY = 10000;
+  const line = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  // Orthogonal lines look more "family tree"
+  const ax = a.x + OX, ay = a.y + OY;
+  const bx = b.x + OX, by = b.y + OY;
+  let d;
+  if (Math.abs(a.y - b.y) < 1) {
+    // same row: straight horizontal
+    d = `M ${ax} ${ay} L ${bx} ${by}`;
+  } else {
+    // step path
+    const my = (ay + by) / 2;
+    d = `M ${ax} ${ay} L ${ax} ${my} L ${bx} ${my} L ${bx} ${by}`;
+  }
+  line.setAttribute('d', d);
+  if (kind === 'spouse') line.setAttribute('stroke-dasharray', '4 4');
+  edgesSvg.appendChild(line);
+}
+
+function makeCard(p, pos) {
+  const el = document.createElement('div');
+  el.className = 'person' + (p.id === Store.state.rootId ? ' root' : '');
+  el.style.left = pos.x + 'px';
+  el.style.top = pos.y + 'px';
+
+  const circle = document.createElement('div');
+  circle.className = 'person-circle';
+
+  if (p.photo) {
+    const img = document.createElement('img');
+    img.src = p.photo;
+    circle.appendChild(img);
+  } else {
+    const init = document.createElement('div');
+    init.className = 'photo-initial';
+    init.textContent = (p.name || '?').trim()[0] || '?';
+    circle.appendChild(init);
+  }
+
+  const hover = document.createElement('div');
+  hover.className = 'hover-label';
+  hover.textContent = 'ver';
+  circle.appendChild(hover);
+
+  circle.addEventListener('click', (e) => {
+    e.stopPropagation();
+    openPersonModal(p.id);
+  });
+
+  const add = document.createElement('button');
+  add.className = 'add-btn';
+  add.textContent = '+';
+  add.title = 'Adicionar familiar';
+  add.addEventListener('click', (e) => {
+    e.stopPropagation();
+    openRelationModal(p.id);
+  });
+  circle.appendChild(add);
+
+  if (p.linkId) {
+    const dot = document.createElement('div');
+    dot.className = 'linked-dot';
+    dot.title = 'vinculada com outras árvores';
+    circle.appendChild(dot);
+  }
+
+  el.appendChild(circle);
+
+  const label = document.createElement('div');
+  label.className = 'person-label';
+
+  const name = document.createElement('div');
+  name.className = 'name';
+  name.textContent = p.name || '—';
+  label.appendChild(name);
+
+  if (p.birth || p.death) {
+    const d = document.createElement('div');
+    d.className = 'dates';
+    d.textContent = (p.birth || '?') + (p.death ? ' — ' + p.death : '');
+    label.appendChild(d);
+  }
+
+  el.appendChild(label);
+
+  return el;
+}
+
+// ---------- Pan & Zoom ----------
+let drag = null;
+wrap.addEventListener('mousedown', (e) => {
+  if (e.target.closest('.person') || e.target.closest('.modal-backdrop')) return;
+  drag = { x: e.clientX - view.x, y: e.clientY - view.y };
+  wrap.classList.add('dragging');
+});
+window.addEventListener('mousemove', (e) => {
+  if (!drag) return;
+  view.x = e.clientX - drag.x;
+  view.y = e.clientY - drag.y;
+  applyView();
+});
+window.addEventListener('mouseup', () => { drag = null; wrap.classList.remove('dragging'); });
+
+wrap.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  const delta = -e.deltaY * 0.001;
+  const newScale = Math.min(2, Math.max(0.3, view.scale * (1 + delta)));
+  // zoom toward cursor
+  const rect = wrap.getBoundingClientRect();
+  const cx = e.clientX - rect.left;
+  const cy = e.clientY - rect.top;
+  const ratio = newScale / view.scale;
+  view.x = cx - (cx - view.x) * ratio;
+  view.y = cy - (cy - view.y) * ratio;
+  view.scale = newScale;
+  applyView();
+}, { passive: false });
+
+// touch (basic)
+let touch = null;
+wrap.addEventListener('touchstart', (e) => {
+  if (e.touches.length === 1 && !e.target.closest('.person')) {
+    touch = { x: e.touches[0].clientX - view.x, y: e.touches[0].clientY - view.y };
+  }
+});
+wrap.addEventListener('touchmove', (e) => {
+  if (!touch || e.touches.length !== 1) return;
+  view.x = e.touches[0].clientX - touch.x;
+  view.y = e.touches[0].clientY - touch.y;
+  applyView();
+}, { passive: false });
+wrap.addEventListener('touchend', () => touch = null);
+
+// ---------- Person Modal ----------
+const personModal = document.getElementById('modal-person');
+let editingId = null;
+
+function openPersonModal(id) {
+  const p = Store.get(id);
+  editingId = id;
+  document.getElementById('pm-title').textContent = p.name || '—';
+  document.getElementById('pm-sub').textContent = id === Store.state.rootId ? 'raiz' : 'pessoa';
+  document.getElementById('pm-name').value = p.name || '';
+  document.getElementById('pm-birth').value = p.birth || '';
+  document.getElementById('pm-death').value = p.death || '';
+  document.getElementById('pm-notes').value = p.notes || '';
+  const prev = document.getElementById('pm-photo-prev');
+  prev.innerHTML = '';
+  if (p.photo) {
+    const img = document.createElement('img');
+    img.src = p.photo;
+    prev.appendChild(img);
+  } else {
+    prev.textContent = (p.name || '?').trim()[0] || '?';
+  }
+  document.getElementById('pm-photo').value = '';
+  document.getElementById('pm-delete').style.display =
+    id === Store.state.rootId ? 'none' : '';
+  updateLinkInfo(p);
+  personModal.classList.add('open');
+}
+
+function updateLinkInfo(p) {
+  const info = document.getElementById('pm-link-info');
+  info.innerHTML = '';
+  if (!p.linkId) {
+    info.textContent = 'esta pessoa não está vinculada a nenhuma outra árvore.';
+    return;
+  }
+  const instances = Store.getLinkedInstances(p.linkId)
+    .filter(x => x.person.id !== p.id);
+  if (instances.length === 0) {
+    info.textContent = 'vinculada (sem espelho ativo).';
+    return;
+  }
+  const head = document.createElement('div');
+  head.textContent = 'vinculada com:';
+  info.appendChild(head);
+  for (const inst of instances) {
+    const tag = document.createElement('span');
+    tag.className = 'linked-tag';
+    tag.textContent = Store.capitalize(inst.tree);
+    info.appendChild(tag);
+  }
+  const btn = document.createElement('button');
+  btn.className = 'unlink';
+  btn.type = 'button';
+  btn.textContent = '↻ desvincular esta';
+  btn.addEventListener('click', () => {
+    if (!confirm('Desvincular? Os dados que já estão preenchidos continuam, mas as edições futuras não sincronizam mais.')) return;
+    Store.unlinkPerson(p.id);
+    updateLinkInfo(Store.get(p.id));
+    render();
+  });
+  info.appendChild(document.createElement('br'));
+  info.appendChild(btn);
+}
+
+document.getElementById('pm-photo').addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  fileToDataURL(file).then(d => {
+    const prev = document.getElementById('pm-photo-prev');
+    prev.innerHTML = '';
+    const img = document.createElement('img');
+    img.src = d;
+    prev.appendChild(img);
+    prev.dataset.new = d;
+  });
+});
+
+document.getElementById('pm-save').addEventListener('click', () => {
+  const prev = document.getElementById('pm-photo-prev');
+  const patch = {
+    name: document.getElementById('pm-name').value.trim() || '—',
+    birth: document.getElementById('pm-birth').value.trim(),
+    death: document.getElementById('pm-death').value.trim(),
+    notes: document.getElementById('pm-notes').value.trim()
+  };
+  if (prev.dataset.new) {
+    patch.photo = prev.dataset.new;
+    delete prev.dataset.new;
+  }
+  Store.update(editingId, patch);
+  personModal.classList.remove('open');
+  render();
+});
+
+document.getElementById('pm-delete').addEventListener('click', () => {
+  if (!confirm('Remover esta pessoa da árvore?')) return;
+  Store.remove(editingId);
+  personModal.classList.remove('open');
+  render();
+});
+
+// ---------- Link Modal ----------
+const linkModal = document.getElementById('modal-link');
+let linkSourceId = null;
+
+document.getElementById('pm-link-btn').addEventListener('click', () => {
+  linkSourceId = editingId;
+  const p = Store.get(linkSourceId);
+  document.getElementById('lm-sub').textContent =
+    'vincular ' + (p.name || '—') + ' a uma pessoa de outra árvore';
+  document.getElementById('lm-search').value = '';
+  renderLinkResults('');
+  personModal.classList.remove('open');
+  linkModal.classList.add('open');
+  setTimeout(() => document.getElementById('lm-search').focus(), 50);
+});
+
+document.getElementById('lm-search').addEventListener('input', (e) => {
+  renderLinkResults(e.target.value);
+});
+
+function renderLinkResults(query) {
+  const container = document.getElementById('lm-results');
+  container.innerHTML = '';
+  const source = Store.findPersonAnywhere(linkSourceId);
+  if (!source) return;
+  const candidates = Store.findCandidates(query, linkSourceId, source.person.linkId);
+  // sort: name matches first, then by tree
+  candidates.sort((a, b) => (a.person.name || '').localeCompare(b.person.name || ''));
+
+  if (candidates.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'link-empty';
+    empty.textContent = query ? 'nenhum resultado.' : 'nada para vincular ainda.';
+    container.appendChild(empty);
+    return;
+  }
+
+  for (const c of candidates) {
+    const row = document.createElement('div');
+    row.className = 'link-result';
+
+    const av = document.createElement('div');
+    av.className = 'avatar';
+    if (c.person.photo) {
+      const img = document.createElement('img');
+      img.src = c.person.photo;
+      av.appendChild(img);
+    } else {
+      av.textContent = (c.person.name || '?').trim()[0] || '?';
+    }
+    row.appendChild(av);
+
+    const info = document.createElement('div');
+    info.className = 'info';
+    const nm = document.createElement('div');
+    nm.className = 'lr-name';
+    nm.textContent = c.person.name || '—';
+    info.appendChild(nm);
+    const tr = document.createElement('div');
+    tr.className = 'lr-tree';
+    let trLabel = 'árvore ' + Store.capitalize(c.tree);
+    if (c.person.birth) trLabel += ' · ' + c.person.birth;
+    if (c.person.linkId) trLabel += ' · já vinculada';
+    tr.textContent = trLabel;
+    info.appendChild(tr);
+    row.appendChild(info);
+
+    row.addEventListener('click', () => {
+      if (!confirm('Vincular como a MESMA pessoa? Os dados básicos (nome, datas, foto, notas) da pessoa atual serão copiados para a outra.')) return;
+      Store.linkPeople(linkSourceId, c.person.id);
+      linkModal.classList.remove('open');
+      render();
+    });
+
+    container.appendChild(row);
+  }
+}
+
+// ---------- Relation Modal ----------
+const relModal = document.getElementById('modal-rel');
+let relAnchorId = null;
+
+const RELATIONS = [
+  { kind: 'parent',  label: 'Pai / Mãe',  hint: 'geração acima' },
+  { kind: 'sibling', label: 'Irmão / Irmã', hint: 'mesma geração' },
+  { kind: 'child',   label: 'Filho / Filha', hint: 'geração abaixo' },
+  { kind: 'spouse',  label: 'Cônjuge',    hint: 'parceria' },
+  { kind: 'uncle',   label: 'Tio / Tia',  hint: 'geração acima' },
+  { kind: 'cousin',  label: 'Primo / Prima', hint: 'mesma geração' },
+  { kind: 'other',   label: 'Outro',      hint: 'parentesco indefinido' }
+];
+
+function openRelationModal(id) {
+  relAnchorId = id;
+  const p = Store.get(id);
+  document.getElementById('rm-sub').textContent = 'em relação a ' + (p.name || '—');
+  const grid = document.getElementById('rel-grid');
+  grid.innerHTML = '';
+  for (const r of RELATIONS) {
+    const b = document.createElement('button');
+    b.innerHTML = r.label + '<span class="hint">' + r.hint + '</span>';
+    b.addEventListener('click', () => {
+      relModal.classList.remove('open');
+      openAddModal(id, r.kind, r.label);
+    });
+    grid.appendChild(b);
+  }
+  relModal.classList.add('open');
+}
+
+// ---------- Add Person Modal ----------
+const addModal = document.getElementById('modal-add');
+let addCtx = null;
+
+function openAddModal(anchorId, kind, label) {
+  addCtx = { anchorId, kind };
+  const anchor = Store.get(anchorId);
+  document.getElementById('am-title').textContent = 'Novo: ' + label;
+  document.getElementById('am-sub').textContent = 'de ' + (anchor.name || '—');
+  document.getElementById('am-name').value = '';
+  document.getElementById('am-birth').value = '';
+  const prev = document.getElementById('am-photo-prev');
+  prev.innerHTML = '—';
+  delete prev.dataset.new;
+  document.getElementById('am-photo').value = '';
+  addModal.classList.add('open');
+  setTimeout(() => document.getElementById('am-name').focus(), 50);
+}
+
+document.getElementById('am-photo').addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  fileToDataURL(file).then(d => {
+    const prev = document.getElementById('am-photo-prev');
+    prev.innerHTML = '';
+    const img = document.createElement('img');
+    img.src = d;
+    prev.appendChild(img);
+    prev.dataset.new = d;
+  });
+});
+
+document.getElementById('am-save').addEventListener('click', () => {
+  const name = document.getElementById('am-name').value.trim();
+  if (!name) { alert('Nome é obrigatório'); return; }
+  const birth = document.getElementById('am-birth').value.trim();
+  const prev = document.getElementById('am-photo-prev');
+  const photo = prev.dataset.new || '';
+  const np = Store.add({ name, birth, death: '', photo, notes: '', rels: [] });
+  Store.link(addCtx.anchorId, np.id, addCtx.kind);
+  addModal.classList.remove('open');
+  render();
+});
+
+// ---------- Util: file -> dataURL ----------
+function fileToDataURL(file) {
+  return new Promise((res, rej) => {
+    // Resize roughly to keep localStorage usage sane
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const MAX = 480;
+        let { width, height } = img;
+        if (width > height && width > MAX) { height = height * MAX / width; width = MAX; }
+        else if (height > MAX) { width = width * MAX / height; height = MAX; }
+        const c = document.createElement('canvas');
+        c.width = width; c.height = height;
+        c.getContext('2d').drawImage(img, 0, 0, width, height);
+        res(c.toDataURL('image/jpeg', 0.82));
+      };
+      img.onerror = rej;
+      img.src = reader.result;
+    };
+    reader.onerror = rej;
+    reader.readAsDataURL(file);
+  });
+}
+
+// ---------- Modal closing ----------
+document.querySelectorAll('.modal-backdrop').forEach(m => {
+  m.addEventListener('click', (e) => {
+    if (e.target === m || e.target.dataset.close !== undefined) {
+      m.classList.remove('open');
+    }
+  });
+});
+document.querySelectorAll('[data-close]').forEach(b => {
+  b.addEventListener('click', () => {
+    b.closest('.modal-backdrop').classList.remove('open');
+  });
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    document.querySelectorAll('.modal-backdrop.open').forEach(m => m.classList.remove('open'));
+  }
+});
+
+// ---------- Header buttons ----------
+document.getElementById('btn-export').addEventListener('click', () => {
+  const blob = new Blob([Store.exportJSON()], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'arvores-' + new Date().toISOString().slice(0, 10) + '.json';
+  a.click();
+  URL.revokeObjectURL(url);
+});
+
+document.getElementById('btn-import').addEventListener('click', () => {
+  document.getElementById('file-import').click();
+});
+document.getElementById('file-import').addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      Store.importJSON(reader.result);
+      render();
+    } catch (err) {
+      alert('Não consegui ler: ' + err.message);
+    }
+  };
+  reader.readAsText(file);
+});
+
+document.getElementById('btn-reset').addEventListener('click', () => {
+  if (!confirm('Apagar a árvore "' + Store.activeTree() + '" e começar do zero?')) return;
+  Store.reset();
+  centerOnRoot();
+  render();
+});
+
+// ---------- Tree switcher ----------
+function syncSwitcher() {
+  const active = Store.activeTree();
+  document.querySelectorAll('#tree-switcher button[data-tree]').forEach(b => {
+    b.classList.toggle('active', b.dataset.tree === active && mode === 'tree');
+  });
+  updateModeButton();
+}
+
+function updateModeButton() {
+  const btn = document.querySelector('#tree-switcher button[data-mode="expand"]');
+  if (btn) btn.classList.toggle('active', mode === 'expand');
+  // when in expand, no tree button is "active"
+  if (mode === 'expand') {
+    document.querySelectorAll('#tree-switcher button[data-tree]').forEach(b => {
+      b.classList.remove('active');
+    });
+  }
+}
+
+document.querySelectorAll('#tree-switcher button[data-tree]').forEach(b => {
+  b.addEventListener('click', () => {
+    const name = b.dataset.tree;
+    if (Store.activeTree() === name && mode === 'tree') return;
+    Store.switchTree(name);
+    mode = 'tree';
+    syncSwitcher();
+    centerOnRoot();
+    render();
+  });
+});
+
+document.querySelector('#tree-switcher button[data-mode="expand"]').addEventListener('click', () => {
+  mode = mode === 'expand' ? 'tree' : 'expand';
+  syncSwitcher();
+  centerOnRoot();
+  render();
+});
+
+// ---------- Boot ----------
+Store.load();
+syncSwitcher();
+centerOnRoot();
+render();
+</script>
+</body>
+</html>
